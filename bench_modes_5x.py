@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Five sequential repetitions of each official Qwen 3.8 thinking mode."""
-import json, statistics, sys, time
+import json, os, statistics, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from bench_modes import MODES, PROMPT, one_request
 
-BASE="http://127.0.0.1:8000"
-MODEL="unsloth/Qwen3.8-27B-NVFP4"
+BASE=os.environ.get("VLLM_BASE", "http://127.0.0.1:8000")
+MODEL=os.environ.get("VLLM_MODEL", "unsloth/Qwen3.8-27B-NVFP4")
 MAX_TOKENS=4096
 REPETITIONS=5
 # Rotate order each round so warm/cache/time drift does not consistently favor one mode.

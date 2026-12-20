@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -49,6 +50,7 @@ def one_request(
     timeout: float,
     concurrency: int,
     worker_id: int,
+    api_key: str = "",
 ) -> RunResult:
     url = base_url.rstrip("/") + "/v1/chat/completions"
     body = {
@@ -67,10 +69,13 @@ def one_request(
         "stream_options": {"include_usage": True},
     }
     data = json.dumps(body).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json"},
+        headers=headers,
         method="POST",
     )
 
@@ -193,6 +198,7 @@ def run_level(
     max_tokens: int,
     temperature: float,
     timeout: float,
+    api_key: str = "",
 ) -> dict[str, Any]:
     print(f"\n=== concurrency={level} ===", flush=True)
     t_wall0 = time.perf_counter()
@@ -208,6 +214,7 @@ def run_level(
                 timeout=timeout,
                 concurrency=level,
                 worker_id=i,
+                api_key=api_key,
             )
             for i in range(level)
         ]
@@ -242,11 +249,15 @@ def main() -> int:
     p.add_argument("--timeout", type=float, default=300.0)
     p.add_argument("--warmup", type=int, default=1)
     p.add_argument("--out", default="bench_results.json")
+    p.add_argument("--api-key", default=os.environ.get("VLLM_API_KEY", ""))
     args = p.parse_args()
 
     levels = [int(x.strip()) for x in args.levels.split(",") if x.strip()]
     models_url = args.base_url.rstrip("/") + "/v1/models"
-    with urllib.request.urlopen(models_url, timeout=10) as resp:
+    models_headers = {"Authorization": f"Bearer {args.api_key}"} if args.api_key else {}
+    with urllib.request.urlopen(
+        urllib.request.Request(models_url, headers=models_headers), timeout=10
+    ) as resp:
         models = json.loads(resp.read().decode())
     print("models:", json.dumps(models)[:300], flush=True)
 
@@ -261,6 +272,7 @@ def main() -> int:
                 timeout=args.timeout,
                 concurrency=1,
                 worker_id=i,
+                api_key=args.api_key,
             )
             print(
                 f"  warmup {i}: ok={r.ok} ttft={r.ttft_s} total={r.total_s} err={r.error}",
@@ -286,6 +298,7 @@ def main() -> int:
                 max_tokens=args.max_tokens,
                 temperature=args.temperature,
                 timeout=args.timeout,
+                api_key=args.api_key,
             )
         )
 
